@@ -1,12 +1,454 @@
-<!doctype html>
-<html>
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WMS Dashboard</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WMS Dashboard — Painel Logístico</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3354;
+      --accent: #4f7cff;
+      --accent-glow: rgba(79,124,255,0.18);
+      --green: #22d3a5;
+      --yellow: #f5c542;
+      --red: #f55c5c;
+      --text: #e8eaf0;
+      --muted: #7880a0;
+      --radius: 10px;
+      --font: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 22px 32px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .logo-icon {
+      width: 38px; height: 38px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    header h1 { font-size: 1.15rem; font-weight: 600; letter-spacing: -.01em; }
+    header span { font-size: .8rem; color: var(--muted); margin-left: 4px; }
+
+    .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
+    .badge {
+      background: var(--accent-glow);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 20px;
+      font-size: .72rem;
+      font-weight: 600;
+      padding: 3px 10px;
+      letter-spacing: .04em;
+    }
+
+    main { padding: 28px 32px; }
+
+    /* Upload zone */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      background: var(--surface);
+      margin-bottom: 28px;
+    }
+    .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: var(--accent-glow); }
+    .upload-zone input { display: none; }
+    .upload-zone .icon { font-size: 2.2rem; margin-bottom: 10px; }
+    .upload-zone p { color: var(--muted); font-size: .9rem; }
+    .upload-zone strong { color: var(--accent); }
+
+    /* Stats bar */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .stat-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 6px; }
+    .stat-value { font-size: 1.8rem; font-weight: 700; line-height: 1; }
+    .stat-value.blue { color: var(--accent); }
+    .stat-value.green { color: var(--green); }
+    .stat-value.yellow { color: var(--yellow); }
+    .stat-value.red { color: var(--red); }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .search-box {
+      flex: 1;
+      min-width: 200px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 14px;
+      color: var(--text);
+      font-size: .88rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    .search-box::placeholder { color: var(--muted); }
+
+    select {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 12px;
+      color: var(--text);
+      font-size: .88rem;
+      outline: none;
+      cursor: pointer;
+    }
+    select:focus { border-color: var(--accent); }
+
+    .btn-clear {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 16px;
+      color: var(--muted);
+      font-size: .85rem;
+      cursor: pointer;
+      transition: color .2s, border-color .2s;
+    }
+    .btn-clear:hover { color: var(--red); border-color: var(--red); }
+
+    /* Table */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    thead th {
+      background: var(--surface2);
+      padding: 12px 16px;
+      text-align: left;
+      font-size: .72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background .15s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--surface2); }
+    tbody td { padding: 11px 16px; color: var(--text); }
+
+    .status-pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: .72rem;
+      font-weight: 600;
+    }
+    .status-ok   { background: rgba(34,211,165,.15); color: var(--green); }
+    .status-warn { background: rgba(245,197,66,.15); color: var(--yellow); }
+    .status-err  { background: rgba(245,92,92,.15);  color: var(--red); }
+    .status-def  { background: rgba(79,124,255,.12); color: var(--accent); }
+
+    .empty-state {
+      padding: 60px 20px;
+      text-align: center;
+      color: var(--muted);
+    }
+    .empty-state .icon { font-size: 2.5rem; margin-bottom: 12px; }
+    .empty-state p { font-size: .9rem; }
+
+    /* File chips */
+    .file-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .chip {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 4px 12px 4px 10px;
+      font-size: .78rem;
+      color: var(--text);
+    }
+    .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .chip button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: .85rem; padding: 0 0 0 4px; line-height: 1; }
+    .chip button:hover { color: var(--red); }
+
+    .row-count { color: var(--muted); font-size: .8rem; margin-left: auto; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo-icon">📦</div>
+  <div>
+    <h1>WMS Dashboard <span>Painel Logístico</span></h1>
+  </div>
+  <div class="header-right">
+    <span class="badge">LOCAL · SEM SERVIDOR</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+    <input type="file" id="fileInput" accept=".xlsx,.xls" multiple />
+    <div class="icon">📂</div>
+    <p><strong>Clique aqui</strong> ou arraste seus arquivos <strong>.xlsx</strong> para carregar</p>
+    <p style="margin-top:6px; font-size:.78rem;">Múltiplos arquivos suportados</p>
+  </div>
+
+  <!-- File chips -->
+  <div class="file-chips" id="fileChips"></div>
+
+  <!-- Stats -->
+  <div class="stats" id="statsBar" style="display:none">
+    <div class="stat-card"><div class="stat-label">Total de Romaneios</div><div class="stat-value blue" id="statTotal">0</div></div>
+    <div class="stat-card"><div class="stat-label">Finalizados</div><div class="stat-value green" id="statOk">0</div></div>
+    <div class="stat-card"><div class="stat-label">Pendentes</div><div class="stat-value yellow" id="statPend">0</div></div>
+    <div class="stat-card"><div class="stat-label">Com Problema</div><div class="stat-value red" id="statErr">0</div></div>
+    <div class="stat-card"><div class="stat-label">Cubagem Total</div><div class="stat-value blue" id="statCub">0</div></div>
+    <div class="stat-card"><div class="stat-label">Arquivos</div><div class="stat-value blue" id="statFiles">0</div></div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls" id="tableControls" style="display:none">
+    <input class="search-box" type="text" id="searchInput" placeholder="Buscar por romaneio, status, arquivo…" oninput="renderTable()" />
+    <select id="filterStatus" onchange="renderTable()">
+      <option value="">Todos os status</option>
+    </select>
+    <select id="filterFile" onchange="renderTable()">
+      <option value="">Todos os arquivos</option>
+    </select>
+    <button class="btn-clear" onclick="clearAll()">✕ Limpar tudo</button>
+    <span class="row-count" id="rowCount"></span>
+  </div>
+
+  <!-- Table -->
+  <div class="table-wrap" id="tableWrap" style="display:none">
+    <table>
+      <thead>
+        <tr>
+          <th>Arquivo</th>
+          <th>Romaneio</th>
+          <th>Status</th>
+          <th>Cubagem</th>
+          <th>Data</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+    <div class="empty-state" id="emptyState" style="display:none">
+      <div class="icon">🔍</div>
+      <p>Nenhum resultado encontrado para os filtros aplicados.</p>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  let allData = [];
+  let loadedFiles = {};
+
+  // Drag & drop
+  const dropZone = document.getElementById('dropZone');
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag');
+    handleFiles(e.dataTransfer.files);
+  });
+
+  document.getElementById('fileInput').addEventListener('change', e => handleFiles(e.target.files));
+
+  function handleFiles(files) {
+    Array.from(files).forEach(file => {
+      if (!file.name.match(/\.xlsx?$/i)) return;
+      if (loadedFiles[file.name]) return; // já carregado
+      const reader = new FileReader();
+      reader.onload = e => {
+        const wb = XLSX.read(e.target.result, { type: 'binary', cellDates: true });
+        const sheetName = wb.SheetNames[0];
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+        const tagged = rows.map(r => ({ sourceFile: file.name, ...r }));
+        loadedFiles[file.name] = tagged;
+        rebuildData();
+      };
+      reader.readAsBinaryString(file);
+    });
+    // reset input so same file can be reloaded
+    document.getElementById('fileInput').value = '';
+  }
+
+  function rebuildData() {
+    allData = Object.values(loadedFiles).flat();
+    updateChips();
+    updateStats();
+    updateFilters();
+    renderTable();
+    document.getElementById('statsBar').style.display = 'grid';
+    document.getElementById('tableControls').style.display = 'flex';
+    document.getElementById('tableWrap').style.display = 'block';
+  }
+
+  function updateChips() {
+    const c = document.getElementById('fileChips');
+    c.innerHTML = '';
+    Object.keys(loadedFiles).forEach(name => {
+      const chip = document.createElement('div');
+      chip.className = 'chip';
+      chip.innerHTML = `<span class="dot"></span>${name}<button onclick="removeFile('${name}')" title="Remover">✕</button>`;
+      c.appendChild(chip);
+    });
+  }
+
+  function removeFile(name) {
+    delete loadedFiles[name];
+    if (Object.keys(loadedFiles).length === 0) { clearAll(); return; }
+    rebuildData();
+  }
+
+  function clearAll() {
+    loadedFiles = {};
+    allData = [];
+    document.getElementById('fileChips').innerHTML = '';
+    document.getElementById('statsBar').style.display = 'none';
+    document.getElementById('tableControls').style.display = 'none';
+    document.getElementById('tableWrap').style.display = 'none';
+    document.getElementById('searchInput').value = '';
+  }
+
+  function getField(row, ...keys) {
+    for (const k of keys) {
+      const found = Object.keys(row).find(rk => rk.trim().toUpperCase() === k.toUpperCase());
+      if (found && row[found] !== '' && row[found] !== undefined) return String(row[found]);
+    }
+    return '—';
+  }
+
+  function statusClass(s) {
+    if (!s || s === '—') return 'status-def';
+    const u = s.toUpperCase();
+    if (u.includes('FINALIZ') || u.includes('ENTREG') || u.includes('OK') || u.includes('CONCLUI')) return 'status-ok';
+    if (u.includes('PEND') || u.includes('AGUARD') || u.includes('PROCESS') || u.includes('TRANSIT')) return 'status-warn';
+    if (u.includes('CANCEL') || u.includes('ERRO') || u.includes('DEVOLV') || u.includes('RECUSAD')) return 'status-err';
+    return 'status-def';
+  }
+
+  function updateStats() {
+    const statuses = allData.map(r => getField(r, 'Status', 'Situacao', 'SITUACAO', 'STATUS'));
+    const cub = allData.reduce((acc, r) => {
+      const v = parseFloat(String(getField(r,'Cubico','Cubagem','CUBAGEM','VOLUME')).replace(',','.')) || 0;
+      return acc + v;
+    }, 0);
+    document.getElementById('statTotal').textContent = allData.length;
+    document.getElementById('statOk').textContent = statuses.filter(s => statusClass(s) === 'status-ok').length;
+    document.getElementById('statPend').textContent = statuses.filter(s => statusClass(s) === 'status-warn').length;
+    document.getElementById('statErr').textContent = statuses.filter(s => statusClass(s) === 'status-err').length;
+    document.getElementById('statCub').textContent = cub.toLocaleString('pt-BR', {maximumFractionDigits:2});
+    document.getElementById('statFiles').textContent = Object.keys(loadedFiles).length;
+  }
+
+  function updateFilters() {
+    const statuses = [...new Set(allData.map(r => getField(r,'Status','Situacao','SITUACAO','STATUS')).filter(s => s !== '—'))];
+    const files = Object.keys(loadedFiles);
+    const fStatus = document.getElementById('filterStatus');
+    const fFile = document.getElementById('filterFile');
+    const curS = fStatus.value, curF = fFile.value;
+    fStatus.innerHTML = '<option value="">Todos os status</option>' + statuses.map(s=>`<option value="${s}">${s}</option>`).join('');
+    fFile.innerHTML = '<option value="">Todos os arquivos</option>' + files.map(f=>`<option value="${f}">${f}</option>`).join('');
+    fStatus.value = statuses.includes(curS) ? curS : '';
+    fFile.value = files.includes(curF) ? curF : '';
+  }
+
+  function renderTable() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const fS = document.getElementById('filterStatus').value;
+    const fF = document.getElementById('filterFile').value;
+
+    let rows = allData.filter(r => {
+      const romaneio = getField(r,'Romaneio','ROMANEIO','NR_ROMANEIO','NUM_ROMANEIO');
+      const status   = getField(r,'Status','Situacao','SITUACAO','STATUS');
+      const cub      = getField(r,'Cubico','Cubagem','CUBAGEM','VOLUME');
+      const data     = getField(r,'Data','DATA','DT_ROMANEIO');
+      if (fS && status !== fS) return false;
+      if (fF && r.sourceFile !== fF) return false;
+      if (q) {
+        const hay = [r.sourceFile, romaneio, status, cub, data].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const tbody = document.getElementById('tableBody');
+    const empty = document.getElementById('emptyState');
+    document.getElementById('rowCount').textContent = `${rows.length} registro(s)`;
+
+    if (rows.length === 0) {
+      tbody.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+
+    tbody.innerHTML = rows.map(r => {
+      const romaneio = getField(r,'Romaneio','ROMANEIO','NR_ROMANEIO','NUM_ROMANEIO');
+      const status   = getField(r,'Status','Situacao','SITUACAO','STATUS');
+      const cub      = getField(r,'Cubico','Cubagem','CUBAGEM','VOLUME');
+      const data     = getField(r,'Data','DATA','DT_ROMANEIO');
+      const sc = statusClass(status);
+      return `<tr>
+        <td style="color:var(--muted);font-size:.8rem">${r.sourceFile}</td>
+        <td><strong>${romaneio}</strong></td>
+        <td><span class="status-pill ${sc}">${status}</span></td>
+        <td>${cub}</td>
+        <td>${data}</td>
+      </tr>`;
+    }).join('');
+  }
+</script>
+</body>
 </html>
